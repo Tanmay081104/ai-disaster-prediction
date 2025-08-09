@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌍 Disaster Prediction Platform</title>
+    
+    <!-- External Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+    <link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+            color: white;
+            overflow-x: hidden;
+        }
+        
+        .header {
+            background: rgba(26, 26, 26, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .header h1 {
+            color: #ff6b35;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            font-size: 0.9rem;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #4caf50;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            grid-template-rows: auto 1fr;
+            height: calc(100vh - 80px);
+            gap: 1rem;
+            padding: 1rem;
+        }
+        
+        .stats-grid {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .stat-card {
+            background: rgba(26, 26, 26, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #ff6b35, #f7931e);
+        }
+        
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #ff6b35;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-label {
+            color: #aaa;
+            font-size: 0.9rem;
+        }
+        
+        .map-container {
+            background: rgba(26, 26, 26, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        .panel {
+            background: rgba(26, 26, 26, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        
+        .panel h3 {
+            color: #ff6b35;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .alert-item, .prediction-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            border-left: 4px solid #ff6b35;
+        }
+        
+        .alert-item.critical {
+            border-left-color: #f44336;
+        }
+        
+        .alert-item.high {
+            border-left-color: #ff9800;
+        }
+        
+        .alert-item.medium {
+            border-left-color: #ffc107;
+        }
+        
+        .alert-item.low {
+            border-left-color: #4caf50;
+        }
+        
+        .alert-title {
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+        
+        .alert-time {
+            font-size: 0.8rem;
+            color: #aaa;
+        }
+        
+        .login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+        }
+        
+        .login-form {
+            background: rgba(26, 26, 26, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 2rem;
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+        
+        .login-form h2 {
+            color: #ff6b35;
+            margin-bottom: 2rem;
+        }
+        
+        .form-group {
+            margin-bottom: 1rem;
+            text-align: left;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: #aaa;
+        }
+        
+        .form-group input {
+            width: 100%;
+            padding: 0.8rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: white;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #ff6b35, #f7931e);
+            border: none;
+            border-radius: 6px;
+            color: white;
+            padding: 0.8rem 2rem;
+            font-size: 1rem;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 1rem;
+        }
+        
+        .btn:hover {
+            opacity: 0.9;
+        }
+        
+        .map-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        
+        .map-control-btn {
+            background: rgba(26, 26, 26, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            color: white;
+            padding: 0.5rem;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(26, 26, 26, 0.9);
+            border-radius: 8px;
+            padding: 1rem;
+            font-size: 0.8rem;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.3rem;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Form -->
+    <div id="loginOverlay" class="login-overlay">
+        <form class="login-form" onsubmit="handleLogin(event)">
+            <h2>🌍 Disaster Prediction Platform</h2>
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="username" value="admin" required>
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="password" value="admin" required>
+            </div>
+            <button type="submit" class="btn">Sign In</button>
+            <p style="margin-top: 1rem; color: #aaa; font-size: 0.9rem;">
+                Demo credentials: admin / admin
+            </p>
+        </form>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard" class="hidden">
+        <header class="header">
+            <h1>🌍 Disaster Prediction Platform</h1>
+            <div class="status">
+                <div class="status-indicator">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="connectionStatus">Connected</span>
+                </div>
+                <span id="currentTime"></span>
+                <span id="alertCount" style="color: #ff6b35;">0 Alerts</span>
+            </div>
+        </header>
+
+        <div class="dashboard">
+            <!-- Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="activePredictions">0</div>
+                    <div class="stat-label">Active Predictions</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="criticalAlerts">0</div>
+                    <div class="stat-label">Critical Alerts</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="highRiskEvents">0</div>
+                    <div class="stat-label">High Risk Events</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">847</div>
+                    <div class="stat-label">Monitored Regions</div>
+                </div>
+            </div>
+
+            <!-- Map -->
+            <div class="map-container">
+                <div id="map"></div>
+                <div class="map-controls">
+                    <button class="map-control-btn" onclick="toggleLayer('predictions')">🔮 Predictions</button>
+                    <button class="map-control-btn" onclick="toggleLayer('risks')">⚠️ Risk Zones</button>
+                    <button class="map-control-btn" onclick="centerMap()">📍 Center</button>
+                </div>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #ff5722;"></div>
+                        <span>Wildfire</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #2196f3;"></div>
+                        <span>Flood</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #9c27b0;"></div>
+                        <span>Earthquake</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #4caf50;"></div>
+                        <span>Hurricane</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar -->
+            <div class="sidebar">
+                <!-- Recent Alerts -->
+                <div class="panel">
+                    <h3>🚨 Recent Alerts</h3>
+                    <div id="alertsList">
+                        <div class="alert-item medium">
+                            <div class="alert-title">Loading alerts...</div>
+                            <div class="alert-time">Connecting to server...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Predictions -->
+                <div class="panel">
+                    <h3>🔮 Active Predictions</h3>
+                    <div id="predictionsList">
+                        <div class="prediction-item">
+                            <div class="alert-title">Loading predictions...</div>
+                            <div class="alert-time">Connecting to server...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let map;
+        let websocket;
+        let predictions = [];
+        let alerts = [];
+        let isAuthenticated = false;
+        
+        // Disaster type colors
+        const DISASTER_COLORS = {
+            'wildfire': '#ff5722',
+            'flood': '#2196f3', 
+            'earthquake': '#9c27b0',
+            'hurricane': '#4caf50',
+            'tornado': '#ff9800'
+        };
+
+        // Initialize dashboard
+        function init() {
+            updateTime();
+            setInterval(updateTime, 1000);
+            
+            // Check if already authenticated
+            const token = localStorage.getItem('authToken');
+            if (token) {
+                showDashboard();
+            }
+        }
+
+        // Handle login
+        async function handleLogin(event) {
+            event.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const formData = new URLSearchParams();
+                formData.append('username', username);
+                formData.append('password', password);
+                
+                const response = await fetch('http://localhost:8000/auth/token', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    localStorage.setItem('authToken', data.access_token);
+                    showDashboard();
+                } else {
+                    alert('Invalid credentials');
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                alert('Connection error. Please check if the API server is running.');
+            }
+        }
+
+        // Show dashboard after login
+        function showDashboard() {
+            document.getElementById('loginOverlay').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+            initializeMap();
+            connectWebSocket();
+            loadInitialData();
+            isAuthenticated = true;
+        }
+
+        // Initialize map
+        function initializeMap() {
+            // Using a free map style since we don't have Mapbox token
+            map = new mapboxgl.Map({
+                container: 'map',
+                style: 'https://api.maptiler.com/maps/basic-v2/style.json?key=demo', // Demo key
+                center: [-98.5795, 39.8283], // Center of US
+                zoom: 4
+            });
+
+            map.on('load', function() {
+                // Add prediction markers source
+                map.addSource('predictions', {
+                    'type': 'geojson',
+                    'data': {
+                        'type': 'FeatureCollection',
+                        'features': []
+                    }
+                });
+
+                // Add prediction markers layer
+                map.addLayer({
+                    'id': 'predictions-layer',
+                    'type': 'circle',
+                    'source': 'predictions',
+                    'paint': {
+                        'circle-radius': [
+                            'interpolate',
+                            ['linear'],
+                            ['get', 'confidence'],
+                            0.5, 8,
+                            1.0, 20
+                        ],
+                        'circle-color': [
+                            'case',
+                            ['==', ['get', 'type'], 'wildfire'], '#ff5722',
+                            ['==', ['get', 'type'], 'flood'], '#2196f3',
+                            ['==', ['get', 'type'], 'earthquake'], '#9c27b0',
+                            ['==', ['get', 'type'], 'hurricane'], '#4caf50',
+                            ['==', ['get', 'type'], 'tornado'], '#ff9800',
+                            '#ffffff'
+                        ],
+                        'circle-opacity': 0.8,
+                        'circle-stroke-color': '#ffffff',
+                        'circle-stroke-width': 2
+                    }
+                });
+
+                // Add click handler for markers
+                map.on('click', 'predictions-layer', function(e) {
+                    const properties = e.features[0].properties;
+                    const popup = new mapboxgl.Popup()
+                        .setLngLat(e.lngLat)
+                        .setHTML(`
+                            <div style="color: black;">
+                                <h3>${properties.type.charAt(0).toUpperCase() + properties.type.slice(1)}</h3>
+                                <p><strong>Severity:</strong> ${properties.severity}</p>
+                                <p><strong>Confidence:</strong> ${(properties.confidence * 100).toFixed(1)}%</p>
+                                <p><strong>Location:</strong> ${properties.location_name}</p>
+                                <p><strong>Time:</strong> ${new Date(properties.timestamp).toLocaleString()}</p>
+                            </div>
+                        `)
+                        .addTo(map);
+                });
+
+                // Change cursor on hover
+                map.on('mouseenter', 'predictions-layer', function() {
+                    map.getCanvas().style.cursor = 'pointer';
+                });
+
+                map.on('mouseleave', 'predictions-layer', function() {
+                    map.getCanvas().style.cursor = '';
+                });
+            });
+        }
+
+        // Connect WebSocket
+        function connectWebSocket() {
+            try {
+                websocket = new WebSocket('ws://localhost:8000/ws');
+                
+                websocket.onopen = function() {
+                    console.log('WebSocket connected');
+                    updateConnectionStatus(true);
+                    
+                    // Send subscription message
+                    websocket.send(JSON.stringify({
+                        type: 'subscribe',
+                        filters: {
+                            disaster_types: ['wildfire', 'flood', 'earthquake', 'hurricane'],
+                            min_severity: 'medium'
+                        }
+                    }));
+                };
+                
+                websocket.onmessage = function(event) {
+                    const message = JSON.parse(event.data);
+                    handleWebSocketMessage(message);
+                };
+                
+                websocket.onclose = function() {
+                    console.log('WebSocket disconnected');
+                    updateConnectionStatus(false);
+                    
+                    // Reconnect after 5 seconds
+                    setTimeout(connectWebSocket, 5000);
+                };
+                
+                websocket.onerror = function(error) {
+                    console.error('WebSocket error:', error);
+                    updateConnectionStatus(false);
+                };
+                
+            } catch (error) {
+                console.error('WebSocket connection error:', error);
+                updateConnectionStatus(false);
+            }
+        }
+
+        // Handle WebSocket messages
+        function handleWebSocketMessage(message) {
+            console.log('Received message:', message);
+            
+            switch (message.type) {
+                case 'connection_established':
+                    console.log('Connected to platform:', message.data.message);
+                    break;
+                    
+                case 'prediction_update':
+                    const newPrediction = {
+                        id: message.data.id,
+                        type: message.data.disaster_type,
+                        severity: message.data.severity,
+                        coordinates: [message.data.location.longitude, message.data.location.latitude],
+                        confidence: message.data.confidence,
+                        timestamp: message.data.timestamp,
+                        title: `${message.data.disaster_type.charAt(0).toUpperCase() + message.data.disaster_type.slice(1)} Alert`,
+                        description: `New ${message.data.disaster_type} prediction with ${(message.data.confidence * 100).toFixed(1)}% confidence`
+                    };
+                    
+                    predictions.unshift(newPrediction);
+                    if (predictions.length > 10) predictions.pop();
+                    
+                    updatePredictionsList();
+                    updateMapMarkers();
+                    updateStats();
+                    
+                    // Show notification
+                    showNotification(`New ${newPrediction.type} prediction detected!`, newPrediction.severity);
+                    break;
+                    
+                case 'pong':
+                    // Keep-alive response
+                    break;
+                    
+                case 'heartbeat':
+                    // Server heartbeat
+                    break;
+            }
+        }
+
+        // Load initial data
+        async function loadInitialData() {
+            try {
+                // Load predictions
+                const predictionsResponse = await fetch('http://localhost:8000/api/v1/predictions');
+                if (predictionsResponse.ok) {
+                    predictions = await predictionsResponse.json();
+                    updatePredictionsList();
+                    updateMapMarkers();
+                }
+                
+                // Load alerts  
+                const alertsResponse = await fetch('http://localhost:8000/api/v1/alerts/active');
+                if (alertsResponse.ok) {
+                    alerts = await alertsResponse.json();
+                    updateAlertsList();
+                }
+                
+                updateStats();
+                
+            } catch (error) {
+                console.error('Error loading initial data:', error);
+            }
+        }
+
+        // Update time display
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = now.toLocaleString();
+        }
+
+        // Update connection status
+        function updateConnectionStatus(connected) {
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('connectionStatus');
+            
+            if (connected) {
+                statusDot.style.background = '#4caf50';
+                statusText.textContent = 'Connected';
+            } else {
+                statusDot.style.background = '#f44336';
+                statusText.textContent = 'Disconnected';
+            }
+        }
+
+        // Update statistics
+        function updateStats() {
+            document.getElementById('activePredictions').textContent = predictions.length;
+            document.getElementById('criticalAlerts').textContent = alerts.filter(a => a.severity === 'critical').length;
+            document.getElementById('highRiskEvents').textContent = predictions.filter(p => p.severity === 'high' || p.severity === 'critical').length;
+            document.getElementById('alertCount').textContent = `${alerts.length} Alerts`;
+        }
+
+        // Update predictions list
+        function updatePredictionsList() {
+            const container = document.getElementById('predictionsList');
+            container.innerHTML = '';
+            
+            predictions.slice(0, 5).forEach(prediction => {
+                const item = document.createElement('div');
+                item.className = `prediction-item ${prediction.severity}`;
+                item.innerHTML = `
+                    <div class="alert-title">${prediction.title}</div>
+                    <div style="font-size: 0.9rem; margin: 0.5rem 0;">${prediction.description}</div>
+                    <div class="alert-time">Confidence: ${(prediction.confidence * 100).toFixed(1)}% | ${new Date(prediction.timestamp).toLocaleString()}</div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Update alerts list  
+        function updateAlertsList() {
+            const container = document.getElementById('alertsList');
+            container.innerHTML = '';
+            
+            alerts.slice(0, 5).forEach(alert => {
+                const item = document.createElement('div');
+                item.className = `alert-item ${alert.severity}`;
+                item.innerHTML = `
+                    <div class="alert-title">${alert.title}</div>
+                    <div style="font-size: 0.9rem; margin: 0.5rem 0;">${alert.message}</div>
+                    <div class="alert-time">${new Date(alert.timestamp).toLocaleString()}</div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Update map markers
+        function updateMapMarkers() {
+            if (!map || !map.getSource('predictions')) return;
+            
+            const features = predictions.map(prediction => ({
+                type: 'Feature',
+                geometry: {
+                    type: 'Point',
+                    coordinates: prediction.coordinates
+                },
+                properties: {
+                    ...prediction
+                }
+            }));
+            
+            map.getSource('predictions').setData({
+                type: 'FeatureCollection',
+                features: features
+            });
+        }
+
+        // Toggle map layers
+        function toggleLayer(layerType) {
+            console.log(`Toggling ${layerType} layer`);
+            // Layer toggle functionality can be expanded
+        }
+
+        // Center map
+        function centerMap() {
+            if (map) {
+                map.flyTo({
+                    center: [-98.5795, 39.8283],
+                    zoom: 4
+                });
+            }
+        }
+
+        // Show notification
+        function showNotification(message, severity) {
+            // Simple notification - can be enhanced with a toast library
+            const color = severity === 'critical' ? '#f44336' : 
+                         severity === 'high' ? '#ff9800' : 
+                         severity === 'medium' ? '#ffc107' : '#4caf50';
+            
+            console.log(`%c${message}`, `color: ${color}; font-weight: bold;`);
+            
+            // Flash the header briefly
+            const header = document.querySelector('.header');
+            header.style.borderBottom = `3px solid ${color}`;
+            setTimeout(() => {
+                header.style.borderBottom = '1px solid rgba(255, 255, 255, 0.1)';
+            }, 2000);
+        }
+
+        // Send WebSocket ping periodically
+        setInterval(() => {
+            if (websocket && websocket.readyState === WebSocket.OPEN) {
+                websocket.send(JSON.stringify({ type: 'ping' }));
+            }
+        }, 30000);
+
+        // Initialize when page loads
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>

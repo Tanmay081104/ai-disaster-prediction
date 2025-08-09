@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌍 Disaster Prediction Platform - Live Demo</title>
+    
+    <!-- External Libraries for mapping -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%);
+            color: white;
+            overflow-x: hidden;
+        }
+        
+        .header {
+            background: rgba(26, 26, 26, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .header h1 {
+            color: #ff6b35;
+            font-size: 1.8rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+            font-size: 0.9rem;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4caf50;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            grid-template-rows: auto 1fr;
+            height: calc(100vh - 80px);
+            gap: 1rem;
+            padding: 1rem;
+        }
+        
+        .stats-grid {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, rgba(255, 107, 53, 0.1) 0%, rgba(247, 147, 30, 0.1) 100%);
+            border: 1px solid rgba(255, 107, 53, 0.3);
+            border-radius: 15px;
+            padding: 1.5rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #ff6b35, #f7931e);
+        }
+        
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #ff6b35;
+            margin-bottom: 0.5rem;
+            text-shadow: 0 0 10px rgba(255, 107, 53, 0.5);
+        }
+        
+        .stat-label {
+            color: #bbb;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+        
+        .map-container {
+            background: rgba(26, 26, 26, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+            filter: brightness(0.8) contrast(1.2);
+        }
+        
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        .panel {
+            background: rgba(26, 26, 26, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+        }
+        
+        .panel h3 {
+            color: #ff6b35;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1.2rem;
+        }
+        
+        .alert-item, .prediction-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 1rem;
+            margin-bottom: 0.8rem;
+            border-left: 4px solid #ff6b35;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .alert-item:hover, .prediction-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(5px);
+        }
+        
+        .alert-item.critical {
+            border-left-color: #f44336;
+            background: rgba(244, 67, 54, 0.1);
+        }
+        
+        .alert-item.high {
+            border-left-color: #ff9800;
+            background: rgba(255, 152, 0, 0.1);
+        }
+        
+        .alert-item.medium {
+            border-left-color: #ffc107;
+            background: rgba(255, 193, 7, 0.1);
+        }
+        
+        .alert-item.low {
+            border-left-color: #4caf50;
+            background: rgba(76, 175, 80, 0.1);
+        }
+        
+        .alert-title {
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+            font-size: 1rem;
+        }
+        
+        .alert-description {
+            font-size: 0.9rem;
+            color: #ccc;
+            margin-bottom: 0.5rem;
+            line-height: 1.4;
+        }
+        
+        .alert-time {
+            font-size: 0.8rem;
+            color: #999;
+        }
+        
+        .disaster-icon {
+            font-size: 1.2rem;
+            margin-right: 0.5rem;
+        }
+        
+        .confidence-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            margin-top: 0.5rem;
+            overflow: hidden;
+        }
+        
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff6b35, #4caf50);
+            transition: width 0.5s ease;
+        }
+        
+        .new-alert {
+            animation: slideIn 0.5s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(26, 26, 26, 0.9);
+            border-radius: 10px;
+            padding: 1rem;
+            font-size: 0.8rem;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 107, 53, 0.3);
+            border-radius: 50%;
+            border-top-color: #ff6b35;
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .system-status {
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid #4caf50;
+            border-radius: 20px;
+            padding: 0.3rem 1rem;
+            font-size: 0.8rem;
+            color: #4caf50;
+        }
+        
+        .real-time-indicator {
+            animation: blink 1s infinite;
+        }
+        
+        @keyframes blink {
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>🌍 AI-Driven Disaster Prediction Platform</h1>
+        <div class="status">
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span>System Online</span>
+            </div>
+            <div class="system-status">DEMO MODE</div>
+            <span id="currentTime" class="real-time-indicator"></span>
+            <span id="alertCount" style="color: #ff6b35; font-weight: bold;">0 Active Alerts</span>
+        </div>
+    </header>
+
+    <div class="dashboard">
+        <!-- Statistics Grid -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" id="activePredictions">0</div>
+                <div class="stat-label">Active Predictions</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="criticalAlerts">0</div>
+                <div class="stat-label">Critical Alerts</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="highRiskEvents">0</div>
+                <div class="stat-label">High Risk Events</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">847</div>
+                <div class="stat-label">Monitored Regions</div>
+            </div>
+        </div>
+
+        <!-- Interactive Map -->
+        <div class="map-container">
+            <div id="map"></div>
+            <div class="legend">
+                <div style="color: #ff6b35; font-weight: bold; margin-bottom: 0.5rem;">Disaster Types</div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff5722;"></div>
+                    <span>🔥 Wildfire</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #2196f3;"></div>
+                    <span>🌊 Flood</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #9c27b0;"></div>
+                    <span>🏠 Earthquake</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4caf50;"></div>
+                    <span>🌀 Hurricane</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff9800;"></div>
+                    <span>🌪️ Tornado</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <!-- Recent Alerts -->
+            <div class="panel">
+                <h3>🚨 Live Alerts</h3>
+                <div id="alertsList">
+                    <div style="text-align: center; color: #666; padding: 2rem;">
+                        <div class="loading-spinner"></div>
+                        <p style="margin-top: 1rem;">Loading real-time alerts...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Predictions -->
+            <div class="panel" style="flex: 1;">
+                <h3>🔮 Active Predictions</h3>
+                <div id="predictionsList">
+                    <div style="text-align: center; color: #666; padding: 2rem;">
+                        <div class="loading-spinner"></div>
+                        <p style="margin-top: 1rem;">Analyzing satellite data...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let map;
+        let predictions = [];
+        let alerts = [];
+        let markers = [];
+        
+        // Disaster type configurations
+        const DISASTER_CONFIG = {
+            wildfire: { color: '#ff5722', icon: '🔥' },
+            flood: { color: '#2196f3', icon: '🌊' },
+            earthquake: { color: '#9c27b0', icon: '🏠' },
+            hurricane: { color: '#4caf50', icon: '🌀' },
+            tornado: { color: '#ff9800', icon: '🌪️' }
+        };
+
+        // US Cities for realistic mock data
+        const LOCATIONS = [
+            { lat: 34.0522, lon: -118.2437, name: 'Los Angeles, CA' },
+            { lat: 40.7128, lon: -74.0060, name: 'New York, NY' },
+            { lat: 37.7749, lon: -122.4194, name: 'San Francisco, CA' },
+            { lat: 25.7617, lon: -80.1918, name: 'Miami, FL' },
+            { lat: 41.8781, lon: -87.6298, name: 'Chicago, IL' },
+            { lat: 29.7604, lon: -95.3698, name: 'Houston, TX' },
+            { lat: 47.6062, lon: -122.3321, name: 'Seattle, WA' },
+            { lat: 39.1612, lon: -75.5264, name: 'Philadelphia, PA' },
+            { lat: 33.4484, lon: -112.0740, name: 'Phoenix, AZ' },
+            { lat: 32.7767, lon: -96.7970, name: 'Dallas, TX' },
+            { lat: 39.7392, lon: -104.9903, name: 'Denver, CO' },
+            { lat: 36.1627, lon: -86.7816, name: 'Nashville, TN' }
+        ];
+
+        // Initialize the platform
+        function init() {
+            console.log('🌍 Initializing Disaster Prediction Platform...');
+            
+            initializeMap();
+            generateInitialData();
+            updateDisplays();
+            startRealTimeUpdates();
+            updateClock();
+            
+            console.log('✅ Platform initialized successfully');
+        }
+
+        // Initialize the interactive map
+        function initializeMap() {
+            map = L.map('map').setView([39.8283, -98.5795], 4);
+            
+            // Dark themed tile layer
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '© OpenStreetMap contributors © CARTO',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+
+            console.log('🗺️ Interactive map initialized');
+        }
+
+        // Generate realistic mock data
+        function generateInitialData() {
+            const disasterTypes = ['wildfire', 'flood', 'earthquake', 'hurricane', 'tornado'];
+            const severities = ['low', 'medium', 'high', 'critical'];
+            
+            // Generate 12 initial predictions
+            for (let i = 0; i < 12; i++) {
+                const location = LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+                const disasterType = disasterTypes[Math.floor(Math.random() * disasterTypes.length)];
+                const severity = severities[Math.floor(Math.random() * severities.length)];
+                const confidence = Math.random() * 0.4 + 0.6; // 0.6 to 1.0
+                
+                const prediction = {
+                    id: generateId(),
+                    type: disasterType,
+                    severity: severity,
+                    coordinates: [
+                        location.lon + (Math.random() - 0.5) * 0.2,
+                        location.lat + (Math.random() - 0.5) * 0.2
+                    ],
+                    confidence: confidence,
+                    timestamp: new Date(Date.now() - Math.random() * 3600000).toISOString(),
+                    title: `${capitalize(disasterType)} Alert - ${location.name}`,
+                    description: `${capitalize(severity)} risk ${disasterType} detected near ${location.name}`,
+                    location_name: location.name
+                };
+                
+                predictions.push(prediction);
+                
+                // Create alerts for high severity events
+                if (['high', 'critical'].includes(severity)) {
+                    alerts.push({
+                        id: generateId(),
+                        type: severity === 'critical' ? 'error' : 'warning',
+                        title: prediction.title,
+                        message: prediction.description,
+                        timestamp: prediction.timestamp,
+                        severity: severity,
+                        confidence: confidence
+                    });
+                }
+            }
+            
+            console.log(`📊 Generated ${predictions.length} predictions and ${alerts.length} alerts`);
+        }
+
+        // Update all displays
+        function updateDisplays() {
+            updateStats();
+            updateAlertsList();
+            updatePredictionsList();
+            updateMapMarkers();
+        }
+
+        // Update statistics
+        function updateStats() {
+            document.getElementById('activePredictions').textContent = predictions.length;
+            document.getElementById('criticalAlerts').textContent = alerts.filter(a => a.severity === 'critical').length;
+            document.getElementById('highRiskEvents').textContent = predictions.filter(p => ['high', 'critical'].includes(p.severity)).length;
+            document.getElementById('alertCount').textContent = `${alerts.length} Active Alerts`;
+        }
+
+        // Update alerts list
+        function updateAlertsList() {
+            const container = document.getElementById('alertsList');
+            container.innerHTML = '';
+            
+            const recentAlerts = alerts.slice(0, 4);
+            
+            recentAlerts.forEach((alert, index) => {
+                const item = document.createElement('div');
+                item.className = `alert-item ${alert.severity}`;
+                if (index === 0) item.classList.add('new-alert');
+                
+                item.innerHTML = `
+                    <div class="alert-title">
+                        <span class="disaster-icon">${DISASTER_CONFIG[predictions.find(p => p.title === alert.title)?.type]?.icon || '⚠️'}</span>
+                        ${alert.title}
+                    </div>
+                    <div class="alert-description">${alert.message}</div>
+                    <div class="alert-time">
+                        ${formatTimeAgo(new Date(alert.timestamp))} | 
+                        Confidence: ${Math.round(alert.confidence * 100)}%
+                    </div>
+                    <div class="confidence-bar">
+                        <div class="confidence-fill" style="width: ${alert.confidence * 100}%"></div>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Update predictions list
+        function updatePredictionsList() {
+            const container = document.getElementById('predictionsList');
+            container.innerHTML = '';
+            
+            const recentPredictions = predictions.slice(0, 6);
+            
+            recentPredictions.forEach((prediction, index) => {
+                const item = document.createElement('div');
+                item.className = `prediction-item ${prediction.severity}`;
+                if (index === 0) item.classList.add('new-alert');
+                
+                item.innerHTML = `
+                    <div class="alert-title">
+                        <span class="disaster-icon">${DISASTER_CONFIG[prediction.type]?.icon}</span>
+                        ${prediction.title}
+                    </div>
+                    <div class="alert-description">${prediction.description}</div>
+                    <div class="alert-time">
+                        ${formatTimeAgo(new Date(prediction.timestamp))} | 
+                        ${prediction.location_name}
+                    </div>
+                    <div class="confidence-bar">
+                        <div class="confidence-fill" style="width: ${prediction.confidence * 100}%"></div>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Update map markers
+        function updateMapMarkers() {
+            // Clear existing markers
+            markers.forEach(marker => map.removeLayer(marker));
+            markers = [];
+            
+            // Add new markers
+            predictions.forEach(prediction => {
+                const config = DISASTER_CONFIG[prediction.type];
+                if (!config) return;
+                
+                // Create custom icon
+                const iconSize = Math.max(20, prediction.confidence * 40);
+                const customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `
+                        <div style="
+                            background: ${config.color};
+                            width: ${iconSize}px;
+                            height: ${iconSize}px;
+                            border-radius: 50%;
+                            border: 3px solid white;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            font-size: ${iconSize * 0.5}px;
+                            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+                            animation: pulse 2s infinite;
+                        ">${config.icon}</div>
+                    `,
+                    iconSize: [iconSize, iconSize],
+                    iconAnchor: [iconSize/2, iconSize/2]
+                });
+                
+                const marker = L.marker([prediction.coordinates[1], prediction.coordinates[0]], {
+                    icon: customIcon
+                }).addTo(map);
+                
+                // Add popup
+                const popupContent = `
+                    <div style="color: #333; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;">
+                        <h3 style="color: ${config.color}; margin: 0 0 10px 0;">${config.icon} ${capitalize(prediction.type)}</h3>
+                        <p><strong>Severity:</strong> ${capitalize(prediction.severity)}</p>
+                        <p><strong>Confidence:</strong> ${Math.round(prediction.confidence * 100)}%</p>
+                        <p><strong>Location:</strong> ${prediction.location_name}</p>
+                        <p><strong>Time:</strong> ${formatTimeAgo(new Date(prediction.timestamp))}</p>
+                        <div style="margin-top: 10px; padding: 8px; background: ${config.color}20; border-radius: 5px;">
+                            <small>${prediction.description}</small>
+                        </div>
+                    </div>
+                `;
+                marker.bindPopup(popupContent);
+                
+                markers.push(marker);
+            });
+            
+            console.log(`🗺️ Updated ${markers.length} map markers`);
+        }
+
+        // Start real-time updates simulation
+        function startRealTimeUpdates() {
+            // Add new prediction every 15-30 seconds
+            setInterval(() => {
+                if (Math.random() < 0.6) { // 60% chance
+                    addNewPrediction();
+                }
+            }, Math.random() * 15000 + 15000);
+            
+            // Update displays every 5 seconds
+            setInterval(updateDisplays, 5000);
+            
+            console.log('🔄 Real-time updates started');
+        }
+
+        // Add a new prediction
+        function addNewPrediction() {
+            const disasterTypes = ['wildfire', 'flood', 'earthquake', 'hurricane', 'tornado'];
+            const severities = ['low', 'medium', 'high', 'critical'];
+            const location = LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+            const disasterType = disasterTypes[Math.floor(Math.random() * disasterTypes.length)];
+            const severity = severities[Math.floor(Math.random() * severities.length)];
+            const confidence = Math.random() * 0.4 + 0.6;
+            
+            const newPrediction = {
+                id: generateId(),
+                type: disasterType,
+                severity: severity,
+                coordinates: [
+                    location.lon + (Math.random() - 0.5) * 0.2,
+                    location.lat + (Math.random() - 0.5) * 0.2
+                ],
+                confidence: confidence,
+                timestamp: new Date().toISOString(),
+                title: `${capitalize(disasterType)} Alert - ${location.name}`,
+                description: `${capitalize(severity)} risk ${disasterType} detected near ${location.name}`,
+                location_name: location.name
+            };
+            
+            predictions.unshift(newPrediction);
+            
+            // Keep only latest 20 predictions
+            if (predictions.length > 20) {
+                predictions = predictions.slice(0, 20);
+            }
+            
+            // Create alert for high severity
+            if (['high', 'critical'].includes(severity)) {
+                const newAlert = {
+                    id: generateId(),
+                    type: severity === 'critical' ? 'error' : 'warning',
+                    title: newPrediction.title,
+                    message: newPrediction.description,
+                    timestamp: newPrediction.timestamp,
+                    severity: severity,
+                    confidence: confidence
+                };
+                
+                alerts.unshift(newAlert);
+                
+                // Keep only latest 15 alerts
+                if (alerts.length > 15) {
+                    alerts = alerts.slice(0, 15);
+                }
+            }
+            
+            console.log(`🚨 New ${disasterType} prediction: ${location.name} (${Math.round(confidence * 100)}%)`);
+        }
+
+        // Update clock
+        function updateClock() {
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('currentTime').textContent = now.toLocaleTimeString();
+            }, 1000);
+        }
+
+        // Utility functions
+        function generateId() {
+            return Date.now().toString(36) + Math.random().toString(36).substr(2);
+        }
+
+        function capitalize(str) {
+            return str.charAt(0).toUpperCase() + str.slice(1);
+        }
+
+        function formatTimeAgo(date) {
+            const now = new Date();
+            const diffMs = now - date;
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMs / 3600000);
+            
+            if (diffMins < 1) return 'Just now';
+            if (diffMins < 60) return `${diffMins}m ago`;
+            if (diffHours < 24) return `${diffHours}h ago`;
+            return date.toLocaleDateString();
+        }
+
+        // Initialize when page loads
+        window.addEventListener('load', () => {
+            console.log('%c🌍 Disaster Prediction Platform', 'color: #ff6b35; font-size: 24px; font-weight: bold;');
+            console.log('%c🚀 Initializing AI-driven disaster prediction system...', 'color: #4caf50; font-size: 16px;');
+            
+            setTimeout(init, 500); // Small delay for better UX
+            
+            // Show welcome message
+            setTimeout(() => {
+                console.log('%c✅ System fully operational! Real-time monitoring active.', 'color: #4caf50; font-size: 14px;');
+                console.log('%c📊 Monitoring 847 regions worldwide', 'color: #2196f3; font-size: 12px;');
+                console.log('%c🔔 New predictions will appear automatically', 'color: #ff9800; font-size: 12px;');
+            }, 2000);
+        });
+    </script>
+</body>
+</html>

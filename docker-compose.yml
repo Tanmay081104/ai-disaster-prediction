@@ -1,0 +1,196 @@
+version: '3.8'
+
+services:
+  # Message Queue
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    hostname: zookeeper
+    container_name: disaster-zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    hostname: kafka
+    container_name: disaster-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "29092:29092"
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:2181'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+
+  # Databases
+  postgres:
+    image: postgres:15
+    container_name: disaster-postgres
+    environment:
+      POSTGRES_DB: disaster_db
+      POSTGRES_USER: disaster_user
+      POSTGRES_PASSWORD: disaster_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  mongodb:
+    image: mongo:7.0
+    container_name: disaster-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: disaster_user
+      MONGO_INITDB_ROOT_PASSWORD: disaster_pass
+    volumes:
+      - mongodb_data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: disaster-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: disaster-influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      INFLUXDB_DB: disaster_timeseries
+      INFLUXDB_USER: disaster_user
+      INFLUXDB_USER_PASSWORD: disaster_pass
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+
+  # API Gateway
+  api-gateway:
+    build: ./backend/services/api-gateway
+    container_name: disaster-api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://disaster_user:disaster_pass@postgres:5432/disaster_db
+      - MONGODB_URL=mongodb://disaster_user:disaster_pass@mongodb:27017/
+      - REDIS_URL=redis://redis:6379
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - postgres
+      - mongodb
+      - redis
+      - kafka
+    volumes:
+      - ./backend/services/api-gateway:/app
+      - ./backend/shared:/app/shared
+
+  # Data Ingestion Service
+  data-ingestion:
+    build: ./backend/services/data-ingestion
+    container_name: disaster-data-ingestion
+    environment:
+      - MONGODB_URL=mongodb://disaster_user:disaster_pass@mongodb:27017/
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - INFLUXDB_URL=http://influxdb:8086
+    depends_on:
+      - mongodb
+      - kafka
+      - influxdb
+    volumes:
+      - ./backend/services/data-ingestion:/app
+      - ./backend/shared:/app/shared
+      - ./data:/app/data
+
+  # ML Pipeline Service
+  ml-pipeline:
+    build: ./backend/services/ml-pipeline
+    container_name: disaster-ml-pipeline
+    environment:
+      - MONGODB_URL=mongodb://disaster_user:disaster_pass@mongodb:27017/
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - mongodb
+      - kafka
+      - redis
+    volumes:
+      - ./backend/services/ml-pipeline:/app
+      - ./backend/shared:/app/shared
+      - ./ml-models:/app/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Alert System Service
+  alert-system:
+    build: ./backend/services/alert-system
+    container_name: disaster-alert-system
+    environment:
+      - DATABASE_URL=postgresql://disaster_user:disaster_pass@postgres:5432/disaster_db
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - postgres
+      - kafka
+      - redis
+    volumes:
+      - ./backend/services/alert-system:/app
+      - ./backend/shared:/app/shared
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    container_name: disaster-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8000
+      - REACT_APP_WS_URL=ws://localhost:8000/ws
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - api-gateway
+
+  # Monitoring
+  prometheus:
+    image: prom/prometheus:v2.47.0
+    container_name: disaster-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: disaster-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infrastructure/monitoring/grafana:/etc/grafana/provisioning
+
+volumes:
+  postgres_data:
+  mongodb_data:
+  redis_data:
+  influxdb_data:
+  prometheus_data:
+  grafana_data:
